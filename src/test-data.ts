@@ -5,6 +5,8 @@
  * サーバーが起動している状態で実行してください
  */
 
+import * as readline from 'readline';
+
 const API_BASE = process.env.API_BASE || 'http://localhost:3000/api';
 
 interface Node {
@@ -221,6 +223,21 @@ const patterns: Record<string, { name: string; diagram: Diagram }> = {
   'simple': { name: 'シンプルな3層アーキテクチャ', diagram: simpleThreeTier },
 };
 
+// Enterキーの入力を待つ関数
+function waitForEnter(message: string): Promise<void> {
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout,
+    });
+
+    rl.question(message, () => {
+      rl.close();
+      resolve();
+    });
+  });
+}
+
 async function main() {
   console.log('=== ネットワークダイアグラム テストデータ投入 ===\n');
 
@@ -241,33 +258,52 @@ async function main() {
   const args = process.argv.slice(2);
   const patternKey = args[0];
 
+  // 特定のパターンが指定された場合は、そのパターンのみ表示
   if (patternKey && patterns[patternKey]) {
-    // 指定されたパターンを設定
     const pattern = patterns[patternKey];
     console.log(`--- ${pattern.name} ---\n`);
     await setDiagram(pattern.diagram);
-  } else if (!patternKey) {
-    // 引数がない場合はデフォルトでWebアプリケーションアーキテクチャ
-    console.log(`--- Webアプリケーションアーキテクチャ ---\n`);
-    await setDiagram(webAppArchitecture);
-  } else {
-    // 不明なパターン
-    console.error(`✗ 不明なパターン: ${patternKey}\n`);
-    console.log('利用可能なパターン:');
-    Object.entries(patterns).forEach(([key, pattern]) => {
-      console.log(`  ${key.padEnd(15)} - ${pattern.name}`);
-    });
-    console.log('\n使用例:');
-    console.log('  npm run test-data              # デフォルト (webapp)');
-    console.log('  npm run test-data webapp       # Webアプリケーション');
-    console.log('  npm run test-data microservices # マイクロサービス');
-    console.log('  npm run test-data simple       # シンプルな3層');
-    process.exit(1);
+    console.log('\n=== 完了 ===');
+    console.log('\nWebインターフェースで確認: http://localhost:3000');
+    console.log('APIで確認: curl http://localhost:3000/api/diagram\n');
+    return;
   }
 
-  console.log('\n=== 完了 ===');
-  console.log('\nWebインターフェースで確認: http://localhost:3000');
-  console.log('APIで確認: curl http://localhost:3000/api/diagram\n');
+  // パターンが指定されていない場合は対話モード
+  if (!patternKey) {
+    console.log('対話モード: Enterキーで次のパターンに切り替わります');
+    console.log('終了するには Ctrl+C を押してください\n');
+
+    const patternEntries = Object.entries(patterns);
+    let currentIndex = 0;
+
+    while (true) {
+      const [key, pattern] = patternEntries[currentIndex];
+      console.log(`\n[${ currentIndex + 1}/${patternEntries.length}] --- ${pattern.name} ---\n`);
+      await setDiagram(pattern.diagram);
+
+      currentIndex = (currentIndex + 1) % patternEntries.length;
+
+      if (currentIndex === 0) {
+        await waitForEnter('\nEnterキーで最初から繰り返す (Ctrl+Cで終了): ');
+      } else {
+        await waitForEnter('\nEnterキーで次のパターンへ (Ctrl+Cで終了): ');
+      }
+    }
+  }
+
+  // 不明なパターンの場合
+  console.error(`✗ 不明なパターン: ${patternKey}\n`);
+  console.log('利用可能なパターン:');
+  Object.entries(patterns).forEach(([key, pattern]) => {
+    console.log(`  ${key.padEnd(15)} - ${pattern.name}`);
+  });
+  console.log('\n使用例:');
+  console.log('  npm run test-data              # 対話モード（Enterで切り替え）');
+  console.log('  npm run test-data webapp       # Webアプリケーション');
+  console.log('  npm run test-data microservices # マイクロサービス');
+  console.log('  npm run test-data simple       # シンプルな3層');
+  process.exit(1);
 }
 
 main().catch(error => {
