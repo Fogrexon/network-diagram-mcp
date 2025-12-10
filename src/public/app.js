@@ -12,7 +12,7 @@ svg.attr('width', width).attr('height', height);
 svg.append('defs').append('marker')
     .attr('id', 'arrowhead')
     .attr('viewBox', '0 -5 10 10')
-    .attr('refX', 25)
+    .attr('refX', 20)
     .attr('refY', 0)
     .attr('markerWidth', 6)
     .attr('markerHeight', 6)
@@ -20,6 +20,9 @@ svg.append('defs').append('marker')
     .append('path')
     .attr('d', 'M0,-5L10,0L0,5')
     .attr('class', 'arrow');
+
+// テキストサイズ計算用の一時的なテキスト要素
+const textMeasure = svg.append('text').attr('visibility', 'hidden');
 
 // グラフコンテナ（ズーム用）
 const g = svg.append('g');
@@ -38,7 +41,7 @@ const simulation = d3.forceSimulation()
     .force('link', d3.forceLink().id(d => d.id).distance(150))
     .force('charge', d3.forceManyBody().strength(-400))
     .force('center', d3.forceCenter(width / 2, height / 2))
-    .force('collision', d3.forceCollide().radius(50));
+    .force('collision', d3.forceCollide().radius(d => Math.max(d.width || 100, d.height || 40) / 2 + 10));
 
 // グラフデータ
 let graphData = {
@@ -141,19 +144,43 @@ function updateD3Elements() {
             .on('drag', dragged)
             .on('end', dragEnded));
 
-    // ノードの円
-    nodeEnter.append('circle')
-        .attr('r', 30);
+    // 各ノードに対して矩形とテキストを追加
+    nodeEnter.each(function(d) {
+        const nodeGroup = d3.select(this);
 
-    // ノードのラベル
-    nodeEnter.append('text')
-        .text(d => d.label);
+        // テキストの幅を計算
+        textMeasure.text(d.label).style('font-size', '14px').style('font-weight', 'bold');
+        const textWidth = textMeasure.node().getBBox().width;
 
-    // ノードのID（下に表示）
-    nodeEnter.append('text')
-        .attr('class', 'node-id')
-        .attr('dy', '45')
-        .text(d => d.id);
+        // 矩形のサイズを計算（パディングを追加）
+        const padding = 20;
+        const rectWidth = textWidth + padding * 2;
+        const rectHeight = 40;
+
+        // ノードのサイズを保存（衝突検出用）
+        d.width = rectWidth;
+        d.height = rectHeight;
+
+        // 角丸矩形を追加（中心が(0,0)になるように配置）
+        nodeGroup.append('rect')
+            .attr('width', rectWidth)
+            .attr('height', rectHeight)
+            .attr('x', -rectWidth / 2)
+            .attr('y', -rectHeight / 2)
+            .attr('rx', 8)
+            .attr('ry', 8);
+
+        // ノードのラベル（中央に配置）
+        nodeGroup.append('text')
+            .attr('class', 'node-label')
+            .text(d.label);
+
+        // ノードのID（下に表示）
+        nodeGroup.append('text')
+            .attr('class', 'node-id')
+            .attr('dy', rectHeight / 2 + 15)
+            .text(d.id);
+    });
 
     node = nodeEnter.merge(node);
 
