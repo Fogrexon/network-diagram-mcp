@@ -38,8 +38,8 @@ svg.call(zoom);
 
 // Force simulation
 const simulation = d3.forceSimulation()
-    .force('link', d3.forceLink().id(d => d.id).distance(150))
-    .force('charge', d3.forceManyBody().strength(-400))
+    .force('link', d3.forceLink().id(d => d.id).distance(250))
+    .force('charge', d3.forceManyBody().strength(-600))
     .force('center', d3.forceCenter(width / 2, height / 2))
     .force('collision', d3.forceCollide().radius(d => Math.max(d.width || 100, d.height || 40) / 2 + 10));
 
