@@ -125,11 +125,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       dataStore.edges = edges;
       dataStore.lastUpdate = new Date().toISOString();
 
+      const url = `http://localhost:${PORT}`;
+
       return {
         content: [
           {
             type: "text",
-            text: `ダイアグラムを設定しました: ${nodes.length}個のノード、${edges.length}個のエッジ`,
+            text: `ダイアグラムを設定しました: ${nodes.length}個のノード、${edges.length}個のエッジ\n\nWebインターフェース: ${url}`,
           },
         ],
       };
