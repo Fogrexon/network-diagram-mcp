@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Network Diagram Viewer</title>
+    <title>Network Diagram</title>
     <style>
         * {
             margin: 0;
@@ -13,228 +13,66 @@
 
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            padding: 20px;
+            overflow: hidden;
+            background: #fafafa;
         }
 
-        .container {
-            max-width: 1400px;
-            margin: 0 auto;
+        #diagram {
+            width: 100vw;
+            height: 100vh;
         }
 
-        header {
-            background: white;
-            padding: 30px;
-            border-radius: 15px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-            margin-bottom: 20px;
-        }
-
-        h1 {
-            color: #333;
-            font-size: 2.5em;
-            margin-bottom: 10px;
-        }
-
-        .subtitle {
-            color: #666;
-            font-size: 1.1em;
-        }
-
-        .main-content {
-            display: grid;
-            grid-template-columns: 1fr 350px;
-            gap: 20px;
-        }
-
-        .canvas-container {
-            background: white;
-            border-radius: 15px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-            padding: 20px;
-            position: relative;
-        }
-
-        canvas {
-            border: 2px solid #e0e0e0;
-            border-radius: 10px;
-            width: 100%;
-            height: 600px;
-            cursor: grab;
-        }
-
-        canvas:active {
-            cursor: grabbing;
-        }
-
-        .sidebar {
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-        }
-
-        .panel {
-            background: white;
-            border-radius: 15px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-            padding: 20px;
-        }
-
-        .panel h2 {
-            color: #333;
-            font-size: 1.3em;
-            margin-bottom: 15px;
-            padding-bottom: 10px;
-            border-bottom: 2px solid #667eea;
-        }
-
-        .status {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            padding: 10px;
-            background: #f5f5f5;
-            border-radius: 8px;
-            margin-bottom: 10px;
-        }
-
-        .status-indicator {
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            background: #4caf50;
-            animation: pulse 2s infinite;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-        }
-
-        .stats {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-            margin-top: 15px;
-        }
-
-        .stat-item {
-            padding: 15px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            border-radius: 10px;
-            text-align: center;
-        }
-
-        .stat-label {
-            font-size: 0.9em;
-            opacity: 0.9;
-            margin-bottom: 5px;
-        }
-
-        .stat-value {
-            font-size: 2em;
-            font-weight: bold;
-        }
-
-        .controls {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-
-        button {
-            padding: 12px 20px;
-            border: none;
-            border-radius: 8px;
-            font-size: 1em;
+        .node {
             cursor: pointer;
-            transition: all 0.3s ease;
-            font-weight: 600;
         }
 
-        .btn-primary {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
+        .node circle {
+            fill: #667eea;
+            stroke: #fff;
+            stroke-width: 3px;
         }
 
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        .node:hover circle {
+            fill: #764ba2;
         }
 
-        .btn-secondary {
-            background: #f5f5f5;
-            color: #333;
+        .node text {
+            font-size: 14px;
+            font-weight: bold;
+            fill: #fff;
+            text-anchor: middle;
+            dominant-baseline: central;
+            pointer-events: none;
         }
 
-        .btn-secondary:hover {
-            background: #e0e0e0;
+        .node-id {
+            font-size: 10px;
+            fill: #333;
+            text-anchor: middle;
+            pointer-events: none;
         }
 
-        .last-update {
-            font-size: 0.9em;
-            color: #666;
-            margin-top: 10px;
-            padding: 10px;
-            background: #f5f5f5;
-            border-radius: 8px;
-            text-align: center;
+        .link {
+            fill: none;
+            stroke: #9ca3af;
+            stroke-width: 2px;
         }
 
-        @media (max-width: 1024px) {
-            .main-content {
-                grid-template-columns: 1fr;
-            }
+        .link-label {
+            font-size: 11px;
+            fill: #666;
+            text-anchor: middle;
+            pointer-events: none;
+        }
+
+        .arrow {
+            fill: #9ca3af;
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <h1>Network Diagram Viewer</h1>
-            <p class="subtitle">リアルタイムネットワークダイアグラム可視化システム</p>
-        </header>
-
-        <div class="main-content">
-            <div class="canvas-container">
-                <canvas id="diagram-canvas"></canvas>
-            </div>
-
-            <div class="sidebar">
-                <div class="panel">
-                    <h2>ステータス</h2>
-                    <div class="status">
-                        <div class="status-indicator"></div>
-                        <span>接続中</span>
-                    </div>
-                    <div class="stats">
-                        <div class="stat-item">
-                            <div class="stat-label">ノード</div>
-                            <div class="stat-value" id="node-count">0</div>
-                        </div>
-                        <div class="stat-item">
-                            <div class="stat-label">エッジ</div>
-                            <div class="stat-value" id="edge-count">0</div>
-                        </div>
-                    </div>
-                    <div class="last-update">
-                        最終更新: <span id="last-update">-</span>
-                    </div>
-                </div>
-
-                <div class="panel">
-                    <h2>コントロール</h2>
-                    <div class="controls">
-                        <button class="btn-primary" onclick="refreshDiagram()">更新</button>
-                        <button class="btn-secondary" onclick="clearDiagram()">クリア</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
+    <svg id="diagram"></svg>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

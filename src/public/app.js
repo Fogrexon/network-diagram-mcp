@@ -1,294 +1,211 @@
-// キャンバスとコンテキストの取得
-const canvas = document.getElementById('diagram-canvas');
-const ctx = canvas.getContext('2d');
-
-// キャンバスのサイズ設定
-function resizeCanvas() {
-    const container = canvas.parentElement;
-    canvas.width = container.clientWidth - 40;
-    canvas.height = 600;
-}
-
-resizeCanvas();
-window.addEventListener('resize', resizeCanvas);
-
-// データストア
-let diagramData = {
-    nodes: [],
-    edges: [],
-    lastUpdate: null
-};
-
-// カメラ/ビューポートの状態
-let camera = {
-    x: 0,
-    y: 0,
-    zoom: 1
-};
-
-// マウス操作用
-let isDragging = false;
-let lastMouseX = 0;
-let lastMouseY = 0;
-
 // APIベースURL
 const API_BASE = '/api';
+
+// SVG要素とサイズ
+const svg = d3.select('#diagram');
+const width = window.innerWidth;
+const height = window.innerHeight;
+
+svg.attr('width', width).attr('height', height);
+
+// 矢印マーカーの定義
+svg.append('defs').append('marker')
+    .attr('id', 'arrowhead')
+    .attr('viewBox', '0 -5 10 10')
+    .attr('refX', 25)
+    .attr('refY', 0)
+    .attr('markerWidth', 6)
+    .attr('markerHeight', 6)
+    .attr('orient', 'auto')
+    .append('path')
+    .attr('d', 'M0,-5L10,0L0,5')
+    .attr('class', 'arrow');
+
+// グラフコンテナ（ズーム用）
+const g = svg.append('g');
+
+// ズーム機能
+const zoom = d3.zoom()
+    .scaleExtent([0.1, 4])
+    .on('zoom', (event) => {
+        g.attr('transform', event.transform);
+    });
+
+svg.call(zoom);
+
+// Force simulation
+const simulation = d3.forceSimulation()
+    .force('link', d3.forceLink().id(d => d.id).distance(150))
+    .force('charge', d3.forceManyBody().strength(-400))
+    .force('center', d3.forceCenter(width / 2, height / 2))
+    .force('collision', d3.forceCollide().radius(50));
+
+// グラフデータ
+let graphData = {
+    nodes: [],
+    links: []
+};
+
+// リンク要素
+let link = g.append('g')
+    .attr('class', 'links')
+    .selectAll('line');
+
+// リンクラベル要素
+let linkLabel = g.append('g')
+    .attr('class', 'link-labels')
+    .selectAll('text');
+
+// ノード要素
+let node = g.append('g')
+    .attr('class', 'nodes')
+    .selectAll('g');
 
 // ダイアグラムデータの取得
 async function fetchDiagram() {
     try {
         const response = await fetch(`${API_BASE}/diagram`);
         const data = await response.json();
-        diagramData = data;
-        updateStats();
-        drawDiagram();
+        updateGraph(data);
     } catch (error) {
         console.error('Failed to fetch diagram:', error);
     }
 }
 
-// 統計情報の更新
-function updateStats() {
-    document.getElementById('node-count').textContent = diagramData.nodes.length;
-    document.getElementById('edge-count').textContent = diagramData.edges.length;
-
-    if (diagramData.lastUpdate) {
-        const date = new Date(diagramData.lastUpdate);
-        document.getElementById('last-update').textContent = date.toLocaleString('ja-JP');
+// グラフの更新
+function updateGraph(data) {
+    // データが空の場合
+    if (!data.nodes || data.nodes.length === 0) {
+        graphData = { nodes: [], links: [] };
+        updateD3Elements();
+        return;
     }
-}
 
-// ダイアグラムの描画
-function drawDiagram() {
-    // キャンバスをクリア
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // 背景
-    ctx.fillStyle = '#fafafa';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // グリッドの描画
-    drawGrid();
-
-    // カメラ変換を適用
-    ctx.save();
-    ctx.translate(camera.x, camera.y);
-    ctx.scale(camera.zoom, camera.zoom);
-
-    // エッジの描画
-    diagramData.edges.forEach(edge => {
-        drawEdge(edge);
+    // ノードデータの準備（既存のノードの位置を保持）
+    const nodeMap = new Map(graphData.nodes.map(n => [n.id, n]));
+    graphData.nodes = data.nodes.map(n => {
+        const existing = nodeMap.get(n.id);
+        if (existing) {
+            // 既存のノードは位置を保持
+            return { ...n, x: existing.x, y: existing.y, vx: existing.vx, vy: existing.vy };
+        } else {
+            // 新しいノードは指定された座標、または中心付近に配置
+            return {
+                ...n,
+                x: n.x !== undefined ? n.x : width / 2 + (Math.random() - 0.5) * 100,
+                y: n.y !== undefined ? n.y : height / 2 + (Math.random() - 0.5) * 100
+            };
+        }
     });
 
-    // ノードの描画
-    diagramData.nodes.forEach(node => {
-        drawNode(node);
-    });
+    // リンクデータの準備
+    graphData.links = data.edges.map(e => ({
+        source: e.from,
+        target: e.to,
+        label: e.label
+    }));
 
-    ctx.restore();
+    updateD3Elements();
 }
 
-// グリッドの描画
-function drawGrid() {
-    const gridSize = 50 * camera.zoom;
-    const offsetX = camera.x % gridSize;
-    const offsetY = camera.y % gridSize;
+// D3要素の更新
+function updateD3Elements() {
+    // リンクの更新
+    link = link.data(graphData.links, d => `${d.source.id || d.source}-${d.target.id || d.target}`);
+    link.exit().remove();
 
-    ctx.strokeStyle = '#e0e0e0';
-    ctx.lineWidth = 1;
+    const linkEnter = link.enter().append('line')
+        .attr('class', 'link')
+        .attr('marker-end', 'url(#arrowhead)');
 
-    // 縦線
-    for (let x = offsetX; x < canvas.width; x += gridSize) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, canvas.height);
-        ctx.stroke();
-    }
+    link = linkEnter.merge(link);
 
-    // 横線
-    for (let y = offsetY; y < canvas.height; y += gridSize) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(canvas.width, y);
-        ctx.stroke();
-    }
-}
+    // リンクラベルの更新
+    linkLabel = linkLabel.data(graphData.links.filter(d => d.label), d => `${d.source.id || d.source}-${d.target.id || d.target}`);
+    linkLabel.exit().remove();
 
-// ノードの描画
-function drawNode(node) {
-    const radius = 30;
-    const x = node.x;
-    const y = node.y;
+    const linkLabelEnter = linkLabel.enter().append('text')
+        .attr('class', 'link-label')
+        .text(d => d.label);
 
-    // 影
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.2)';
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetX = 3;
-    ctx.shadowOffsetY = 3;
+    linkLabel = linkLabelEnter.merge(linkLabel);
+
+    // ノードの更新
+    node = node.data(graphData.nodes, d => d.id);
+    node.exit().remove();
+
+    const nodeEnter = node.enter().append('g')
+        .attr('class', 'node')
+        .call(d3.drag()
+            .on('start', dragStarted)
+            .on('drag', dragged)
+            .on('end', dragEnded));
 
     // ノードの円
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    nodeEnter.append('circle')
+        .attr('r', 30);
 
-    // グラデーション
-    const gradient = ctx.createLinearGradient(x - radius, y - radius, x + radius, y + radius);
-    gradient.addColorStop(0, '#667eea');
-    gradient.addColorStop(1, '#764ba2');
-    ctx.fillStyle = gradient;
-    ctx.fill();
+    // ノードのラベル
+    nodeEnter.append('text')
+        .text(d => d.label);
 
-    // 枠線
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
-    ctx.stroke();
+    // ノードのID（下に表示）
+    nodeEnter.append('text')
+        .attr('class', 'node-id')
+        .attr('dy', '45')
+        .text(d => d.id);
 
-    // 影をリセット
-    ctx.shadowColor = 'transparent';
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
+    node = nodeEnter.merge(node);
 
-    // ラベルの描画
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 14px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(node.label, x, y);
-
-    // ID（小さく下に表示）
-    ctx.fillStyle = '#333';
-    ctx.font = '10px sans-serif';
-    ctx.fillText(node.id, x, y + radius + 15);
+    // Simulationの更新
+    simulation.nodes(graphData.nodes);
+    simulation.force('link').links(graphData.links);
+    simulation.alpha(0.3).restart();
 }
 
-// エッジの描画
-function drawEdge(edge) {
-    const fromNode = diagramData.nodes.find(n => n.id === edge.from);
-    const toNode = diagramData.nodes.find(n => n.id === edge.to);
+// Tick関数（アニメーション）
+simulation.on('tick', () => {
+    link
+        .attr('x1', d => d.source.x)
+        .attr('y1', d => d.source.y)
+        .attr('x2', d => d.target.x)
+        .attr('y2', d => d.target.y);
 
-    if (!fromNode || !toNode) return;
+    linkLabel
+        .attr('x', d => (d.source.x + d.target.x) / 2)
+        .attr('y', d => (d.source.y + d.target.y) / 2);
 
-    // 矢印の描画
-    const dx = toNode.x - fromNode.x;
-    const dy = toNode.y - fromNode.y;
-    const angle = Math.atan2(dy, dx);
-    const length = Math.sqrt(dx * dx + dy * dy);
+    node.attr('transform', d => `translate(${d.x},${d.y})`);
+});
 
-    // ノードの半径を考慮した開始・終了点
-    const radius = 30;
-    const startX = fromNode.x + Math.cos(angle) * radius;
-    const startY = fromNode.y + Math.sin(angle) * radius;
-    const endX = toNode.x - Math.cos(angle) * radius;
-    const endY = toNode.y - Math.sin(angle) * radius;
-
-    // 線の描画
-    ctx.strokeStyle = '#9ca3af';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(startX, startY);
-    ctx.lineTo(endX, endY);
-    ctx.stroke();
-
-    // 矢印の頭
-    const arrowLength = 15;
-    const arrowAngle = Math.PI / 6;
-
-    ctx.fillStyle = '#9ca3af';
-    ctx.beginPath();
-    ctx.moveTo(endX, endY);
-    ctx.lineTo(
-        endX - arrowLength * Math.cos(angle - arrowAngle),
-        endY - arrowLength * Math.sin(angle - arrowAngle)
-    );
-    ctx.lineTo(
-        endX - arrowLength * Math.cos(angle + arrowAngle),
-        endY - arrowLength * Math.sin(angle + arrowAngle)
-    );
-    ctx.closePath();
-    ctx.fill();
-
-    // ラベルの描画
-    if (edge.label) {
-        const midX = (startX + endX) / 2;
-        const midY = (startY + endY) / 2;
-
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = '#333';
-        ctx.lineWidth = 3;
-        ctx.font = '12px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.strokeText(edge.label, midX, midY);
-        ctx.fillStyle = '#333';
-        ctx.fillText(edge.label, midX, midY);
-    }
+// ドラッグハンドラ
+function dragStarted(event, d) {
+    if (!event.active) simulation.alphaTarget(0.3).restart();
+    d.fx = d.x;
+    d.fy = d.y;
 }
 
-// マウスイベントハンドラ
-canvas.addEventListener('mousedown', (e) => {
-    isDragging = true;
-    lastMouseX = e.clientX;
-    lastMouseY = e.clientY;
-});
-
-canvas.addEventListener('mousemove', (e) => {
-    if (!isDragging) return;
-
-    const dx = e.clientX - lastMouseX;
-    const dy = e.clientY - lastMouseY;
-
-    camera.x += dx;
-    camera.y += dy;
-
-    lastMouseX = e.clientX;
-    lastMouseY = e.clientY;
-
-    drawDiagram();
-});
-
-canvas.addEventListener('mouseup', () => {
-    isDragging = false;
-});
-
-canvas.addEventListener('mouseleave', () => {
-    isDragging = false;
-});
-
-// ズーム機能
-canvas.addEventListener('wheel', (e) => {
-    e.preventDefault();
-
-    const zoomFactor = 1.1;
-    const mouseX = e.clientX - canvas.offsetLeft;
-    const mouseY = e.clientY - canvas.offsetTop;
-
-    if (e.deltaY < 0) {
-        camera.zoom *= zoomFactor;
-    } else {
-        camera.zoom /= zoomFactor;
-    }
-
-    camera.zoom = Math.max(0.1, Math.min(camera.zoom, 3));
-
-    drawDiagram();
-});
-
-// 更新ボタン
-async function refreshDiagram() {
-    await fetchDiagram();
+function dragged(event, d) {
+    d.fx = event.x;
+    d.fy = event.y;
 }
 
-// クリアボタン
-async function clearDiagram() {
-    if (!confirm('ダイアグラムをクリアしますか？')) return;
-
-    try {
-        await fetch(`${API_BASE}/diagram`, { method: 'DELETE' });
-        await fetchDiagram();
-    } catch (error) {
-        console.error('Failed to clear diagram:', error);
-    }
+function dragEnded(event, d) {
+    if (!event.active) simulation.alphaTarget(0);
+    d.fx = null;
+    d.fy = null;
 }
+
+// ウィンドウリサイズ対応
+window.addEventListener('resize', () => {
+    const newWidth = window.innerWidth;
+    const newHeight = window.innerHeight;
+
+    svg.attr('width', newWidth).attr('height', newHeight);
+
+    simulation.force('center', d3.forceCenter(newWidth / 2, newHeight / 2));
+    simulation.alpha(0.3).restart();
+});
 
 // 定期的に更新
 setInterval(fetchDiagram, 2000);
