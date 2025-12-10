@@ -327,6 +327,50 @@ const simpleThreeTier: Diagram = {
   ],
 };
 
+// ダイアグラムパターン7: Forest（複数の独立したtree）
+const forestExample: Diagram = {
+  nodes: [
+    // Tree 1: ユーザー管理システム
+    { id: 'user-api', label: 'User API', color: '#2563eb' },
+    { id: 'user-db', label: 'User DB', color: '#1e40af' },
+    { id: 'auth', label: '認証', color: '#3b82f6' },
+
+    // Tree 2: 商品管理システム
+    { id: 'product-api', label: 'Product API', color: '#059669' },
+    { id: 'product-db', label: 'Product DB', color: '#047857' },
+    { id: 'inventory', label: '在庫管理', color: '#10b981' },
+    { id: 'catalog', label: 'カタログ', color: '#34d399' },
+
+    // Tree 3: 注文システム
+    { id: 'order-api', label: 'Order API', color: '#dc2626' },
+    { id: 'order-db', label: 'Order DB', color: '#b91c1c' },
+    { id: 'payment', label: '決済', color: '#ef4444' },
+
+    // Tree 4: 通知システム
+    { id: 'notification', label: '通知サービス', color: '#7c3aed' },
+    { id: 'email', label: 'Email', color: '#6d28d9' },
+    { id: 'sms', label: 'SMS', color: '#8b5cf6' },
+  ],
+  edges: [
+    // Tree 1の接続
+    { from: 'user-api', to: 'user-db', label: 'Query' },
+    { from: 'user-api', to: 'auth', label: 'Verify' },
+
+    // Tree 2の接続
+    { from: 'product-api', to: 'product-db', label: 'Query' },
+    { from: 'product-api', to: 'inventory', label: 'Check' },
+    { from: 'product-api', to: 'catalog', label: 'List' },
+
+    // Tree 3の接続
+    { from: 'order-api', to: 'order-db', label: 'Store' },
+    { from: 'order-api', to: 'payment', label: 'Process' },
+
+    // Tree 4の接続
+    { from: 'notification', to: 'email', label: 'Send' },
+    { from: 'notification', to: 'sms', label: 'Send' },
+  ],
+};
+
 // 全パターンの定義
 const patterns: Record<string, { name: string; diagram: Diagram }> = {
   'webapp': { name: 'Webアプリケーションアーキテクチャ', diagram: webAppArchitecture },
@@ -335,6 +379,7 @@ const patterns: Record<string, { name: string; diagram: Diagram }> = {
   'cicd': { name: 'CI/CDパイプライン', diagram: cicdPipeline },
   'cloud': { name: 'クラウドインフラストラクチャ', diagram: cloudInfrastructure },
   'simple': { name: 'シンプルな3層アーキテクチャ', diagram: simpleThreeTier },
+  'forest': { name: 'Forest（複数の独立したTree）', diagram: forestExample },
 };
 
 // Enterキーの入力を待つ関数

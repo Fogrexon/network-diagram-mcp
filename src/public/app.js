@@ -73,13 +73,215 @@ function groupRepulsion() {
     return force;
 }
 
+// 連結成分（tree）を識別
+function identifyConnectedComponents(nodes, links) {
+    const adjacency = {};
+    const componentId = {};
+
+    // 隣接リストを構築（無向グラフとして扱う）
+    nodes.forEach(n => {
+        adjacency[n.id] = [];
+    });
+
+    links.forEach(link => {
+        const sourceId = link.source.id || link.source;
+        const targetId = link.target.id || link.target;
+        adjacency[sourceId].push(targetId);
+        adjacency[targetId].push(sourceId);
+    });
+
+    let currentComponentId = 0;
+
+    // BFSで各連結成分を識別
+    nodes.forEach(startNode => {
+        if (componentId[startNode.id] !== undefined) return;
+
+        const queue = [startNode.id];
+        componentId[startNode.id] = currentComponentId;
+
+        while (queue.length > 0) {
+            const current = queue.shift();
+
+            (adjacency[current] || []).forEach(neighbor => {
+                if (componentId[neighbor] === undefined) {
+                    componentId[neighbor] = currentComponentId;
+                    queue.push(neighbor);
+                }
+            });
+        }
+
+        currentComponentId++;
+    });
+
+    return componentId;
+}
+
+// BFSで各ノード間の最短経路距離を計算（forestに対応）
+function computeShortestPaths(nodes, links) {
+    const distances = {};
+    const adjacency = {};
+
+    // 隣接リストを構築（無向グラフとして扱う）
+    nodes.forEach(n => {
+        adjacency[n.id] = [];
+    });
+
+    links.forEach(link => {
+        const sourceId = link.source.id || link.source;
+        const targetId = link.target.id || link.target;
+        adjacency[sourceId].push(targetId);
+        adjacency[targetId].push(sourceId);
+    });
+
+    // 各ノードから他の全ノードへのBFS
+    nodes.forEach(startNode => {
+        const dist = {};
+        const queue = [startNode.id];
+        dist[startNode.id] = 0;
+
+        while (queue.length > 0) {
+            const current = queue.shift();
+            const currentDist = dist[current];
+
+            (adjacency[current] || []).forEach(neighbor => {
+                if (dist[neighbor] === undefined) {
+                    dist[neighbor] = currentDist + 1;
+                    queue.push(neighbor);
+                }
+            });
+        }
+
+        distances[startNode.id] = dist;
+    });
+
+    return distances;
+}
+
+// 異なる連結成分（tree）間の斥力
+function componentRepulsion() {
+    let nodes;
+    let componentId = {};
+
+    function force(alpha) {
+        for (let i = 0; i < nodes.length; i++) {
+            for (let j = i + 1; j < nodes.length; j++) {
+                const a = nodes[i];
+                const b = nodes[j];
+
+                // 異なる連結成分に属するノード同士のみ反発
+                if (componentId[a.id] !== undefined &&
+                    componentId[b.id] !== undefined &&
+                    componentId[a.id] !== componentId[b.id]) {
+
+                    const dx = b.x - a.x;
+                    const dy = b.y - a.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy) || 1;
+
+                    // 距離減衰：遠いと影響なし、近いと反発
+                    const maxDistance = 300; // この距離以上離れていれば影響なし
+                    if (distance < maxDistance) {
+                        const strength = (1 - distance / maxDistance) * 200 * alpha;
+                        const fx = (dx / distance) * strength;
+                        const fy = (dy / distance) * strength;
+
+                        a.vx -= fx;
+                        a.vy -= fy;
+                        b.vx += fx;
+                        b.vy += fy;
+                    }
+                }
+            }
+        }
+    }
+
+    force.initialize = (_nodes) => {
+        nodes = _nodes;
+        // linksは別途設定される
+    };
+
+    force.links = (_links) => {
+        const links = _links || [];
+        if (nodes && nodes.length > 0) {
+            componentId = identifyConnectedComponents(nodes, links);
+        }
+        return force;
+    };
+
+    return force;
+}
+
+// エッジ距離に基づく引力（グループより弱い）
+function edgeDistanceAttraction() {
+    let nodes;
+    let links = [];
+    let distances = {};
+
+    function force(alpha) {
+        for (let i = 0; i < nodes.length; i++) {
+            for (let j = i + 1; j < nodes.length; j++) {
+                const a = nodes[i];
+                const b = nodes[j];
+
+                // 最短経路距離を取得
+                const dist = distances[a.id] && distances[a.id][b.id];
+
+                // 到達不可能な場合は何もしない
+                if (dist === undefined || dist === 0) continue;
+
+                // 距離に応じた引力の強さを計算
+                let strength = 0;
+                if (dist === 1) {
+                    strength = 0.05; // 直接接続: 中程度の引力
+                } else if (dist === 2) {
+                    strength = 0.02; // 2エッジ離れている: 弱い引力
+                } else if (dist === 3) {
+                    strength = 0.01; // 3エッジ離れている: 非常に弱い引力
+                }
+                // 4エッジ以上は引力なし
+
+                if (strength > 0) {
+                    const dx = b.x - a.x;
+                    const dy = b.y - a.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy) || 1;
+
+                    const force = strength * alpha;
+                    const fx = (dx / distance) * force;
+                    const fy = (dy / distance) * force;
+
+                    a.vx += fx;
+                    a.vy += fy;
+                    b.vx -= fx;
+                    b.vy -= fy;
+                }
+            }
+        }
+    }
+
+    force.initialize = (_nodes) => {
+        nodes = _nodes;
+        // linksは別途設定される
+    };
+
+    force.links = (_links) => {
+        links = _links || [];
+        if (nodes && nodes.length > 0) {
+            distances = computeShortestPaths(nodes, links);
+        }
+        return force;
+    };
+
+    return force;
+}
+
 // Force simulation
 const simulation = d3.forceSimulation()
     .force('link', d3.forceLink().id(d => d.id).distance(250))
     .force('charge', d3.forceManyBody().strength(-600))
     .force('center', d3.forceCenter(width / 2, height / 2))
     .force('collision', d3.forceCollide().radius(d => Math.max(d.width || 100, d.height || 40) / 2 + 10)) // ルール2
-    .force('groupRepulsion', groupRepulsion()); // ルール3
+    .force('groupRepulsion', groupRepulsion()) // ルール3: 異なるグループ間の斥力
+    .force('componentRepulsion', componentRepulsion()) // 異なるtree間の斥力
+    .force('edgeDistance', edgeDistanceAttraction()); // エッジ距離による引力
 
 // グラフデータ
 let graphData = {
@@ -317,6 +519,18 @@ function updateD3Elements() {
     // Simulationの更新
     simulation.nodes(graphData.nodes);
     simulation.force('link').links(graphData.links);
+
+    // 連結成分斥力forceのリンク設定
+    const componentRepulsionForce = simulation.force('componentRepulsion');
+    if (componentRepulsionForce && componentRepulsionForce.links) {
+        componentRepulsionForce.links(graphData.links);
+    }
+
+    // エッジ距離forceのリンク設定
+    const edgeDistanceForce = simulation.force('edgeDistance');
+    if (edgeDistanceForce && edgeDistanceForce.links) {
+        edgeDistanceForce.links(graphData.links);
+    }
 
     // グループクラスタリングの設定
     if (Object.keys(currentGroupCenters).length > 0) {
