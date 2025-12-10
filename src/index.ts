@@ -125,7 +125,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       dataStore.edges = edges;
       dataStore.lastUpdate = new Date().toISOString();
 
-      const url = `http://localhost:${PORT}`;
+      const url = `http://localhost:${actualPort}`;
 
       return {
         content: [
@@ -144,7 +144,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
 // Expressサーバーの設定
 const app = express();
-const PORT = process.env.PORT || 3000;
+const INITIAL_PORT = parseInt(process.env.PORT || "3000", 10);
+let actualPort = INITIAL_PORT;
 
 app.use(cors());
 app.use(express.json());
@@ -187,11 +188,40 @@ app.get("/api/health", (req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });
 });
 
+// ポートを試行してサーバーを起動する関数
+function startServer(port: number, maxRetries: number = 10): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const server = app.listen(port, () => {
+      actualPort = port;
+      console.error(`HTTP server running on http://localhost:${port}`);
+      console.error(`Web interface: http://localhost:${port}`);
+      console.error(`API available at: http://localhost:${port}/api`);
+      resolve(server);
+    });
+
+    server.on("error", (err: any) => {
+      if (err.code === "EADDRINUSE") {
+        if (maxRetries > 0) {
+          console.error(`Port ${port} is in use, trying ${port + 1}...`);
+          server.close();
+          resolve(startServer(port + 1, maxRetries - 1));
+        } else {
+          reject(new Error(`Could not find available port after ${10 - maxRetries} attempts`));
+        }
+      } else {
+        reject(err);
+      }
+    });
+  });
+}
+
 // HTTPサーバーの起動
-const httpServer = app.listen(PORT, () => {
-  console.error(`HTTP server running on http://localhost:${PORT}`);
-  console.error(`Web interface: http://localhost:${PORT}`);
-  console.error(`API available at: http://localhost:${PORT}/api`);
+let httpServer: any;
+startServer(INITIAL_PORT).then((server) => {
+  httpServer = server;
+}).catch((error) => {
+  console.error("Failed to start HTTP server:", error);
+  process.exit(1);
 });
 
 // MCPサーバーの起動
