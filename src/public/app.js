@@ -12,7 +12,7 @@ svg.attr('width', width).attr('height', height);
 svg.append('defs').append('marker')
     .attr('id', 'arrowhead')
     .attr('viewBox', '0 -5 10 10')
-    .attr('refX', 20)
+    .attr('refX', 10)
     .attr('refY', 0)
     .attr('markerWidth', 6)
     .attr('markerHeight', 6)
@@ -207,13 +207,86 @@ function updateD3Elements() {
     simulation.alpha(0.3).restart();
 }
 
+// 矩形の端との交点を計算する関数
+function getRectEdgePoint(centerX, centerY, width, height, targetX, targetY) {
+    const dx = targetX - centerX;
+    const dy = targetY - centerY;
+
+    if (dx === 0 && dy === 0) {
+        return { x: centerX, y: centerY };
+    }
+
+    const halfWidth = width / 2;
+    const halfHeight = height / 2;
+
+    // 角度を計算
+    const angle = Math.atan2(dy, dx);
+
+    // 矩形の辺との交点を計算
+    const tanAngle = Math.tan(angle);
+    const absTanAngle = Math.abs(tanAngle);
+
+    let x, y;
+
+    // 左右の辺と交差するか、上下の辺と交差するかを判定
+    if (absTanAngle <= halfHeight / halfWidth) {
+        // 左右の辺と交差
+        x = dx > 0 ? halfWidth : -halfWidth;
+        y = x * tanAngle;
+    } else {
+        // 上下の辺と交差
+        y = dy > 0 ? halfHeight : -halfHeight;
+        x = y / tanAngle;
+    }
+
+    return {
+        x: centerX + x,
+        y: centerY + y
+    };
+}
+
 // Tick関数（アニメーション）
 simulation.on('tick', () => {
-    link
-        .attr('x1', d => d.source.x)
-        .attr('y1', d => d.source.y)
-        .attr('x2', d => d.target.x)
-        .attr('y2', d => d.target.y);
+    link.attr('x1', d => {
+        const sourceWidth = d.source.width || 100;
+        const sourceHeight = d.source.height || 40;
+        const point = getRectEdgePoint(
+            d.source.x, d.source.y,
+            sourceWidth, sourceHeight,
+            d.target.x, d.target.y
+        );
+        return point.x;
+    })
+    .attr('y1', d => {
+        const sourceWidth = d.source.width || 100;
+        const sourceHeight = d.source.height || 40;
+        const point = getRectEdgePoint(
+            d.source.x, d.source.y,
+            sourceWidth, sourceHeight,
+            d.target.x, d.target.y
+        );
+        return point.y;
+    })
+    .attr('x2', d => {
+        const targetWidth = d.target.width || 100;
+        const targetHeight = d.target.height || 40;
+        const point = getRectEdgePoint(
+            d.target.x, d.target.y,
+            targetWidth, targetHeight,
+            d.source.x, d.source.y
+        );
+        return point.x;
+    })
+    .attr('y2', d => {
+        const targetWidth = d.target.width || 100;
+        const targetHeight = d.target.height || 40;
+        const point = getRectEdgePoint(
+            d.target.x, d.target.y,
+            targetWidth, targetHeight,
+            d.source.x, d.source.y
+        );
+        return point.y;
+    });
 
     linkLabel
         .attr('x', d => (d.source.x + d.target.x) / 2)
