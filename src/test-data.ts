@@ -7,13 +7,46 @@
 
 import * as readline from 'readline';
 
-const API_BASE = process.env.API_BASE || 'http://localhost:3000/api';
+// コマンドライン引数の解析
+function parseArgs() {
+  const args = process.argv.slice(2);
+  let patternKey: string | undefined;
+  let port = 3000;
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--port' || arg === '-p') {
+      const portStr = args[i + 1];
+      if (portStr && !isNaN(parseInt(portStr, 10))) {
+        port = parseInt(portStr, 10);
+        i++; // 次の引数をスキップ
+      }
+    } else if (!arg.startsWith('-')) {
+      // 数値のみの場合はポート番号として扱う
+      const num = parseInt(arg, 10);
+      if (!isNaN(num) && num >= 1000 && num <= 65535) {
+        port = num;
+      } else if (!patternKey) {
+        // 数値以外の場合はパターン名として扱う
+        patternKey = arg;
+      }
+    }
+  }
+
+  return { patternKey, port };
+}
+
+const { patternKey: PATTERN_KEY, port: PORT } = parseArgs();
+const API_BASE = process.env.API_BASE || `http://localhost:${PORT}/api`;
 
 interface Node {
   id: string;
   label: string;
   x?: number;
   y?: number;
+  color?: string;
+  memo?: string;
+  group?: string;
 }
 
 interface Edge {
@@ -22,9 +55,16 @@ interface Edge {
   label?: string;
 }
 
+interface Group {
+  id: string;
+  label: string;
+  color?: string;
+}
+
 interface Diagram {
   nodes: Node[];
   edges: Edge[];
+  groups?: Group[];
 }
 
 async function setDiagram(diagram: Diagram): Promise<void> {
@@ -52,17 +92,42 @@ async function setDiagram(diagram: Diagram): Promise<void> {
 // ダイアグラムパターン1: Webアプリケーションアーキテクチャ
 const webAppArchitecture: Diagram = {
   nodes: [
-    { id: 'client', label: 'ブラウザ' },
-    { id: 'cdn', label: 'CDN' },
-    { id: 'lb', label: 'ロードバランサー' },
-    { id: 'web1', label: 'Webサーバー1' },
-    { id: 'web2', label: 'Webサーバー2' },
-    { id: 'cache', label: 'Redis Cache' },
-    { id: 'app', label: 'APIサーバー' },
-    { id: 'db-primary', label: 'DB (Primary)' },
-    { id: 'db-replica', label: 'DB (Replica)' },
-    { id: 'queue', label: 'メッセージキュー' },
-    { id: 'worker', label: 'バックグラウンドワーカー' },
+    {
+      id: 'client',
+      label: 'ブラウザ',
+      color: '#64748b',
+      memo: '## クライアント\n\nユーザーのWebブラウザ。\n\n### 対応ブラウザ\n- Chrome\n- Firefox\n- Safari\n- Edge'
+    },
+    { id: 'cdn', label: 'CDN', color: '#0ea5e9' },
+    {
+      id: 'lb',
+      label: 'ロードバランサー',
+      color: '#8b5cf6',
+      memo: '## ロードバランサー\n\nトラフィックを複数のWebサーバーに分散します。\n\n```nginx\nupstream backend {\n  server web1:8080;\n  server web2:8080;\n}\n```'
+    },
+    { id: 'web1', label: 'Webサーバー1', color: '#2563eb' },
+    { id: 'web2', label: 'Webサーバー2', color: '#2563eb' },
+    {
+      id: 'cache',
+      label: 'Redis Cache',
+      color: '#dc2626',
+      memo: '### Redis設定\n\n```bash\nredis-cli CONFIG SET maxmemory 2gb\nredis-cli CONFIG SET maxmemory-policy allkeys-lru\n```'
+    },
+    {
+      id: 'app',
+      label: 'APIサーバー',
+      color: '#059669',
+      memo: '## APIサーバー\n\nビジネスロジックを処理するバックエンドサーバー。\n\n### 主な機能\n- ユーザー認証\n- データ処理\n- 外部API連携'
+    },
+    { id: 'db-primary', label: 'DB (Primary)', color: '#7c3aed' },
+    { id: 'db-replica', label: 'DB (Replica)', color: '#9333ea' },
+    { id: 'queue', label: 'メッセージキュー', color: '#ea580c' },
+    {
+      id: 'worker',
+      label: 'バックグラウンドワーカー',
+      color: '#d97706',
+      memo: '## バックグラウンドワーカー\n\n非同期タスクを処理します。\n\n- メール送信\n- レポート生成\n- データ集計'
+    },
   ],
   edges: [
     { from: 'client', to: 'cdn', label: 'HTTPS' },
@@ -84,16 +149,45 @@ const webAppArchitecture: Diagram = {
 
 // ダイアグラムパターン2: マイクロサービスアーキテクチャ
 const microservicesArchitecture: Diagram = {
+  groups: [
+    { id: 'core', label: 'コアサービス', color: '#dbeafe' },
+    { id: 'business', label: 'ビジネスロジック', color: '#dcfce7' },
+    { id: 'infrastructure', label: 'インフラ', color: '#fef3c7' },
+  ],
   nodes: [
-    { id: 'gateway', label: 'API Gateway' },
-    { id: 'auth', label: '認証サービス' },
-    { id: 'user', label: 'ユーザーサービス' },
-    { id: 'order', label: '注文サービス' },
-    { id: 'payment', label: '決済サービス' },
-    { id: 'inventory', label: '在庫サービス' },
-    { id: 'notification', label: '通知サービス' },
-    { id: 'eventbus', label: 'イベントバス' },
-    { id: 'service-mesh', label: 'サービスメッシュ' },
+    {
+      id: 'gateway',
+      label: 'API Gateway',
+      color: '#0891b2',
+      group: 'infrastructure',
+      memo: '## API Gateway\n\nすべてのクライアントリクエストの入口。\n\n### 機能\n- ルーティング\n- 認証・認可\n- レート制限\n- リクエスト/レスポンス変換'
+    },
+    {
+      id: 'auth',
+      label: '認証サービス',
+      color: '#dc2626',
+      group: 'core',
+      memo: '## 認証サービス\n\nJWT発行と検証を担当。\n\n```typescript\nconst token = jwt.sign({ userId }, SECRET, { expiresIn: "24h" });\n```'
+    },
+    { id: 'user', label: 'ユーザーサービス', color: '#2563eb', group: 'core' },
+    {
+      id: 'order',
+      label: '注文サービス',
+      color: '#059669',
+      group: 'business',
+      memo: '## 注文サービス\n\n注文処理のコアロジック。\n\n1. 注文検証\n2. 在庫確認\n3. 決済処理\n4. 注文確定'
+    },
+    { id: 'payment', label: '決済サービス', color: '#7c3aed', group: 'business' },
+    { id: 'inventory', label: '在庫サービス', color: '#d97706', group: 'business' },
+    { id: 'notification', label: '通知サービス', color: '#ea580c', group: 'core' },
+    {
+      id: 'eventbus',
+      label: 'イベントバス',
+      color: '#4b5563',
+      group: 'infrastructure',
+      memo: '## イベントバス\n\nサービス間の非同期通信を実現。\n\n### 使用技術\n- Apache Kafka\n- RabbitMQ\n- AWS EventBridge'
+    },
+    { id: 'service-mesh', label: 'サービスメッシュ', color: '#6366f1', group: 'infrastructure' },
   ],
   edges: [
     { from: 'gateway', to: 'auth', label: 'JWT検証' },
@@ -201,10 +295,30 @@ const cloudInfrastructure: Diagram = {
 // ダイアグラムパターン6: シンプルな3層アーキテクチャ
 const simpleThreeTier: Diagram = {
   nodes: [
-    { id: 'browser', label: 'Webブラウザ' },
-    { id: 'frontend', label: 'フロントエンド (React)' },
-    { id: 'backend', label: 'バックエンド (Node.js)' },
-    { id: 'database', label: 'データベース (MySQL)' },
+    {
+      id: 'browser',
+      label: 'Webブラウザ',
+      color: '#64748b',
+      memo: '## Webブラウザ\n\nユーザーのインターフェース。\n\n### 要件\n- モダンブラウザ（Chrome, Firefox, Safari, Edge）\n- JavaScript有効化'
+    },
+    {
+      id: 'frontend',
+      label: 'フロントエンド (React)',
+      color: '#2563eb',
+      memo: '## フロントエンド\n\nReactを使用したSPA。\n\n```jsx\nfunction App() {\n  const [data, setData] = useState([]);\n  \n  useEffect(() => {\n    fetch("/api/data")\n      .then(res => res.json())\n      .then(setData);\n  }, []);\n  \n  return <Dashboard data={data} />;\n}\n```'
+    },
+    {
+      id: 'backend',
+      label: 'バックエンド (Node.js)',
+      color: '#059669',
+      memo: '## バックエンド\n\nNode.js + Expressで構築。\n\n### エンドポイント\n- `GET /api/data` - データ取得\n- `POST /api/data` - データ作成\n- `PUT /api/data/:id` - データ更新\n- `DELETE /api/data/:id` - データ削除'
+    },
+    {
+      id: 'database',
+      label: 'データベース (MySQL)',
+      color: '#dc2626',
+      memo: '## MySQL データベース\n\nリレーショナルデータベース。\n\n```sql\nCREATE TABLE users (\n  id INT PRIMARY KEY AUTO_INCREMENT,\n  name VARCHAR(255) NOT NULL,\n  email VARCHAR(255) UNIQUE NOT NULL,\n  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP\n);\n```'
+    },
   ],
   edges: [
     { from: 'browser', to: 'frontend', label: 'HTTPS' },
@@ -240,6 +354,7 @@ function waitForEnter(message: string): Promise<void> {
 
 async function main() {
   console.log('=== ネットワークダイアグラム テストデータ投入 ===\n');
+  console.log(`接続先: ${API_BASE}\n`);
 
   // サーバーが起動しているか確認
   try {
@@ -254,23 +369,19 @@ async function main() {
     process.exit(1);
   }
 
-  // コマンドライン引数からパターンを取得
-  const args = process.argv.slice(2);
-  const patternKey = args[0];
-
   // 特定のパターンが指定された場合は、そのパターンのみ表示
-  if (patternKey && patterns[patternKey]) {
-    const pattern = patterns[patternKey];
+  if (PATTERN_KEY && patterns[PATTERN_KEY]) {
+    const pattern = patterns[PATTERN_KEY];
     console.log(`--- ${pattern.name} ---\n`);
     await setDiagram(pattern.diagram);
     console.log('\n=== 完了 ===');
-    console.log('\nWebインターフェースで確認: http://localhost:3000');
-    console.log('APIで確認: curl http://localhost:3000/api/diagram\n');
+    console.log(`\nWebインターフェースで確認: http://localhost:${PORT}`);
+    console.log(`APIで確認: curl http://localhost:${PORT}/api/diagram\n`);
     return;
   }
 
   // パターンが指定されていない場合は対話モード
-  if (!patternKey) {
+  if (!PATTERN_KEY) {
     console.log('対話モード: Enterキーで次のパターンに切り替わります');
     console.log('終了するには Ctrl+C を押してください\n');
 
@@ -293,16 +404,19 @@ async function main() {
   }
 
   // 不明なパターンの場合
-  console.error(`✗ 不明なパターン: ${patternKey}\n`);
+  console.error(`✗ 不明なパターン: ${PATTERN_KEY}\n`);
   console.log('利用可能なパターン:');
   Object.entries(patterns).forEach(([key, pattern]) => {
     console.log(`  ${key.padEnd(15)} - ${pattern.name}`);
   });
   console.log('\n使用例:');
-  console.log('  npm run test-data              # 対話モード（Enterで切り替え）');
-  console.log('  npm run test-data webapp       # Webアプリケーション');
-  console.log('  npm run test-data microservices # マイクロサービス');
-  console.log('  npm run test-data simple       # シンプルな3層');
+  console.log('  npm run test-data                      # 対話モード（Enterで切り替え）');
+  console.log('  npm run test-data webapp               # Webアプリケーション');
+  console.log('  npm run test-data microservices        # マイクロサービス');
+  console.log('  npm run test-data simple               # シンプルな3層');
+  console.log('  npm run test-data microservices 3001   # ポート3001を指定（簡潔形式）');
+  console.log('  npm run test-data -- simple --port 3001  # ポート3001を指定（明示形式）');
+  console.log('  npm run test-data -- webapp -p 3002    # ポート3002を指定（短縮形）');
   process.exit(1);
 }
 

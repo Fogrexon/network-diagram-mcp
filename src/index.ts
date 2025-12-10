@@ -30,8 +30,9 @@ const server = new Server(
 
 // データストア（後でMCPリクエストに応じて更新される）
 const dataStore = {
-  nodes: [] as Array<{ id: string; label: string; x: number; y: number }>,
+  nodes: [] as Array<{ id: string; label: string; x: number; y: number; color?: string; memo?: string; group?: string }>,
   edges: [] as Array<{ from: string; to: string; label?: string }>,
+  groups: [] as Array<{ id: string; label: string; color?: string }>,
   lastUpdate: new Date().toISOString(),
 };
 
@@ -57,6 +58,18 @@ const tools: Tool[] = [
                 type: "string",
                 description: "ノードのラベル",
               },
+              color: {
+                type: "string",
+                description: "ノードの背景色（オプション、16進数カラーコード）。白文字なので濃い色を推奨（例: #2563eb, #dc2626, #059669, #7c3aed）",
+              },
+              memo: {
+                type: "string",
+                description: "ノードの補足説明やコードスニペット（オプション、Markdown形式）",
+              },
+              group: {
+                type: "string",
+                description: "所属するグループのID（オプション）",
+              },
               x: {
                 type: "number",
                 description: "X座標（オプション）",
@@ -64,6 +77,28 @@ const tools: Tool[] = [
               y: {
                 type: "number",
                 description: "Y座標（オプション）",
+              },
+            },
+            required: ["id", "label"],
+          },
+        },
+        groups: {
+          type: "array",
+          description: "グループの配列（オプション）",
+          items: {
+            type: "object",
+            properties: {
+              id: {
+                type: "string",
+                description: "グループのID",
+              },
+              label: {
+                type: "string",
+                description: "グループのラベル",
+              },
+              color: {
+                type: "string",
+                description: "グループの背景色（オプション、16進数カラーコード、例: #e0f2fe, #fef3c7, #e0e7ff）",
               },
             },
             required: ["id", "label"],
@@ -108,9 +143,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   switch (name) {
     case "set_diagram": {
-      const { nodes, edges } = args as {
-        nodes: Array<{ id: string; label: string; x?: number; y?: number }>;
+      const { nodes, edges, groups } = args as {
+        nodes: Array<{ id: string; label: string; x?: number; y?: number; color?: string; memo?: string; group?: string }>;
         edges: Array<{ from: string; to: string; label?: string }>;
+        groups?: Array<{ id: string; label: string; color?: string }>;
       };
 
       // ノードのデフォルト座標を設定
@@ -119,10 +155,17 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         label: node.label,
         x: node.x ?? Math.random() * 800,
         y: node.y ?? Math.random() * 600,
+        color: node.color,
+        memo: node.memo,
+        group: node.group,
       }));
 
       // エッジをそのまま設定
       dataStore.edges = edges;
+
+      // グループを設定
+      dataStore.groups = groups || [];
+
       dataStore.lastUpdate = new Date().toISOString();
 
       const url = `http://localhost:${actualPort}`;
@@ -160,7 +203,7 @@ app.get("/api/diagram", (req, res) => {
 
 // ダイアグラム全体を設定（上書き）
 app.put("/api/diagram", (req, res) => {
-  const { nodes, edges } = req.body;
+  const { nodes, edges, groups } = req.body;
 
   if (!Array.isArray(nodes) || !Array.isArray(edges)) {
     return res.status(400).json({ error: "nodes and edges must be arrays" });
@@ -172,15 +215,20 @@ app.put("/api/diagram", (req, res) => {
     label: node.label,
     x: node.x ?? Math.random() * 800,
     y: node.y ?? Math.random() * 600,
+    color: node.color,
+    memo: node.memo,
+    group: node.group,
   }));
 
   dataStore.edges = edges;
+  dataStore.groups = groups || [];
   dataStore.lastUpdate = new Date().toISOString();
 
   res.json({
     success: true,
     nodes: dataStore.nodes.length,
-    edges: dataStore.edges.length
+    edges: dataStore.edges.length,
+    groups: dataStore.groups.length
   });
 });
 

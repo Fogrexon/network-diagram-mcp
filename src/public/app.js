@@ -36,29 +36,77 @@ const zoom = d3.zoom()
 
 svg.call(zoom);
 
+// 異なるグループに属するノード間の斥力（ルール3）
+function groupRepulsion() {
+    let nodes;
+
+    function force(alpha) {
+        for (let i = 0; i < nodes.length; i++) {
+            for (let j = i + 1; j < nodes.length; j++) {
+                const a = nodes[i];
+                const b = nodes[j];
+
+                // 異なるグループに属するノード同士のみ反発
+                if (a.group && b.group && a.group !== b.group) {
+                    const dx = b.x - a.x;
+                    const dy = b.y - a.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy) || 1;
+
+                    // 距離減衰：遠いと影響なし、近いと強く反発
+                    const maxDistance = 400; // この距離以上離れていれば影響なし
+                    if (distance < maxDistance) {
+                        const strength = (1 - distance / maxDistance) * 500 * alpha;
+                        const fx = (dx / distance) * strength;
+                        const fy = (dy / distance) * strength;
+
+                        a.vx -= fx;
+                        a.vy -= fy;
+                        b.vx += fx;
+                        b.vy += fy;
+                    }
+                }
+            }
+        }
+    }
+
+    force.initialize = _ => nodes = _;
+    return force;
+}
+
 // Force simulation
 const simulation = d3.forceSimulation()
     .force('link', d3.forceLink().id(d => d.id).distance(250))
     .force('charge', d3.forceManyBody().strength(-600))
     .force('center', d3.forceCenter(width / 2, height / 2))
-    .force('collision', d3.forceCollide().radius(d => Math.max(d.width || 100, d.height || 40) / 2 + 10));
+    .force('collision', d3.forceCollide().radius(d => Math.max(d.width || 100, d.height || 40) / 2 + 10)) // ルール2
+    .force('groupRepulsion', groupRepulsion()); // ルール3
 
 // グラフデータ
 let graphData = {
     nodes: [],
-    links: []
+    links: [],
+    groups: []
 };
+
+// 現在のグループ中心点（動的に更新される）
+let currentGroupCenters = {};
 
 // 前回のデータのハッシュ（変更検出用）
 let lastDataHash = '';
 
 // データのハッシュを計算
 function computeDataHash(data) {
-    // ノードID・ラベルとエッジの組み合わせから簡易ハッシュを生成
-    const nodeIds = data.nodes.map(n => `${n.id}:${n.label}`).sort().join(',');
+    // ノードID・ラベル・色・メモ・グループとエッジとグループの組み合わせから簡易ハッシュを生成
+    const nodeIds = data.nodes.map(n => `${n.id}:${n.label}:${n.color || ''}:${n.memo || ''}:${n.group || ''}`).sort().join(',');
     const edgeIds = data.edges.map(e => `${e.from}-${e.to}-${e.label || ''}`).sort().join(',');
-    return `${nodeIds}|${edgeIds}`;
+    const groupIds = (data.groups || []).map(g => `${g.id}:${g.label}:${g.color || ''}`).sort().join(',');
+    return `${nodeIds}|${edgeIds}|${groupIds}`;
 }
+
+// グループ背景要素（最背面）
+let groupBackground = g.append('g')
+    .attr('class', 'groups')
+    .selectAll('rect');
 
 // リンク要素
 let link = g.append('g')
@@ -96,10 +144,13 @@ async function fetchDiagram() {
 function updateGraph(data) {
     // データが空の場合
     if (!data.nodes || data.nodes.length === 0) {
-        graphData = { nodes: [], links: [] };
+        graphData = { nodes: [], links: [], groups: [] };
         updateD3Elements();
         return;
     }
+
+    // グループデータの準備
+    graphData.groups = data.groups || [];
 
     // ノードデータの準備（既存のノードの位置を保持）
     const nodeMap = new Map(graphData.nodes.map(n => [n.id, n]));
@@ -128,8 +179,61 @@ function updateGraph(data) {
     updateD3Elements();
 }
 
+// グループの中心点を計算（静的な円形配置）
+function computeGroupCenters() {
+    const groupCenters = {};
+    const groupCount = graphData.groups.length;
+
+    if (groupCount === 0) {
+        return {};
+    }
+
+    // グループを円形に配置
+    const radius = Math.min(width, height) * 0.3;
+    graphData.groups.forEach((group, i) => {
+        const angle = (i / groupCount) * 2 * Math.PI;
+        groupCenters[group.id] = {
+            x: width / 2 + radius * Math.cos(angle),
+            y: height / 2 + radius * Math.sin(angle),
+            label: group.label,
+            color: group.color
+        };
+    });
+
+    return groupCenters;
+}
+
 // D3要素の更新
 function updateD3Elements() {
+    // グループの中心点を初期計算
+    currentGroupCenters = computeGroupCenters();
+
+    // グループ背景の更新
+    groupBackground = groupBackground.data(graphData.groups, d => d.id);
+    groupBackground.exit().remove();
+
+    const groupBackgroundEnter = groupBackground.enter().append('g')
+        .attr('class', 'group');
+
+    groupBackgroundEnter.append('rect')
+        .attr('rx', 20)
+        .attr('ry', 20)
+        .style('fill', d => d.color || '#f3f4f6')
+        .style('stroke', '#d1d5db')
+        .style('stroke-width', 2)
+        .style('opacity', 0.3);
+
+    groupBackgroundEnter.append('text')
+        .attr('class', 'group-label')
+        .style('font-size', '16px')
+        .style('font-weight', 'bold')
+        .style('fill', '#6b7280')
+        .style('text-anchor', 'middle')
+        .style('pointer-events', 'none')
+        .text(d => d.label);
+
+    groupBackground = groupBackgroundEnter.merge(groupBackground);
+
     // リンクの更新
     link = link.data(graphData.links, d => `${d.source.id || d.source}-${d.target.id || d.target}`);
     link.exit().remove();
@@ -159,7 +263,11 @@ function updateD3Elements() {
         .call(d3.drag()
             .on('start', dragStarted)
             .on('drag', dragged)
-            .on('end', dragEnded));
+            .on('end', dragEnded))
+        .on('click', (event, d) => {
+            event.stopPropagation();
+            showModal(d);
+        });
 
     // 各ノードに対して矩形とテキストを追加
     nodeEnter.each(function(d) {
@@ -185,7 +293,8 @@ function updateD3Elements() {
             .attr('x', -rectWidth / 2)
             .attr('y', -rectHeight / 2)
             .attr('rx', 8)
-            .attr('ry', 8);
+            .attr('ry', 8)
+            .style('fill', d.color || '#667eea');
 
         // ノードのラベル（中央に配置）
         nodeGroup.append('text')
@@ -201,9 +310,48 @@ function updateD3Elements() {
 
     node = nodeEnter.merge(node);
 
+    // 既存のノードの色も更新
+    node.select('rect')
+        .style('fill', d => d.color || '#667eea');
+
     // Simulationの更新
     simulation.nodes(graphData.nodes);
     simulation.force('link').links(graphData.links);
+
+    // グループクラスタリングの設定
+    if (Object.keys(currentGroupCenters).length > 0) {
+        simulation
+            .force('x', d3.forceX(d => {
+                if (d.group && currentGroupCenters[d.group]) {
+                    return currentGroupCenters[d.group].x;
+                }
+                return width / 2;
+            }).strength(d => {
+                // ルール1: 同じグループのノードは中心に向かう
+                if (d.group && currentGroupCenters[d.group]) {
+                    return 0.2;
+                }
+                return 0.0;
+            }))
+            .force('y', d3.forceY(d => {
+                if (d.group && currentGroupCenters[d.group]) {
+                    return currentGroupCenters[d.group].y;
+                }
+                return height / 2;
+            }).strength(d => {
+                // ルール1: 同じグループのノードは中心に向かう
+                if (d.group && currentGroupCenters[d.group]) {
+                    return 0.2;
+                }
+                return 0.0;
+            }));
+    } else {
+        // グループがない場合は中央に集める
+        simulation
+            .force('x', d3.forceX(width / 2).strength(0.05))
+            .force('y', d3.forceY(height / 2).strength(0.05));
+    }
+
     simulation.alpha(0.3).restart();
 }
 
@@ -245,8 +393,39 @@ function getRectEdgePoint(centerX, centerY, width, height, targetX, targetY) {
     };
 }
 
+// グループ背景の更新
+function updateGroupBackgrounds() {
+    groupBackground.each(function(groupData) {
+        const groupNodes = graphData.nodes.filter(n => n.group === groupData.id);
+        if (groupNodes.length === 0) return;
+
+        // グループ内のノードの範囲を計算（余裕を持たせる）
+        const padding = 60;
+        const xs = groupNodes.map(n => n.x);
+        const ys = groupNodes.map(n => n.y);
+        const minX = Math.min(...xs) - padding;
+        const maxX = Math.max(...xs) + padding;
+        const minY = Math.min(...ys) - padding;
+        const maxY = Math.max(...ys) + padding;
+
+        const groupElement = d3.select(this);
+        groupElement.select('rect')
+            .attr('x', minX)
+            .attr('y', minY)
+            .attr('width', maxX - minX)
+            .attr('height', maxY - minY);
+
+        groupElement.select('text')
+            .attr('x', (minX + maxX) / 2)
+            .attr('y', minY - 10);
+    });
+}
+
 // Tick関数（アニメーション）
 simulation.on('tick', () => {
+    // グループ背景を更新
+    updateGroupBackgrounds();
+
     link.attr('x1', d => {
         const sourceWidth = d.source.width || 100;
         const sourceHeight = d.source.height || 40;
@@ -322,6 +501,45 @@ window.addEventListener('resize', () => {
 
     simulation.force('center', d3.forceCenter(newWidth / 2, newHeight / 2));
     simulation.alpha(0.3).restart();
+});
+
+// モーダルの初期化
+const modal = document.getElementById('memoModal');
+const modalTitle = document.getElementById('modalTitle');
+const modalBody = document.getElementById('modalBody');
+const modalClose = document.getElementById('modalClose');
+
+// モーダルを開く関数
+function showModal(nodeData) {
+    if (!nodeData.memo) {
+        return; // メモがない場合は何もしない
+    }
+
+    modalTitle.textContent = nodeData.label;
+    modalBody.innerHTML = marked.parse(nodeData.memo);
+    modal.classList.add('active');
+}
+
+// モーダルを閉じる関数
+function closeModal() {
+    modal.classList.remove('active');
+}
+
+// モーダルのクローズボタン
+modalClose.addEventListener('click', closeModal);
+
+// モーダルの背景をクリックしたときに閉じる
+modal.addEventListener('click', (event) => {
+    if (event.target === modal) {
+        closeModal();
+    }
+});
+
+// Escキーでモーダルを閉じる
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && modal.classList.contains('active')) {
+        closeModal();
+    }
 });
 
 // 定期的に更新
