@@ -38,59 +38,61 @@ const dataStore = {
 // ツールの定義
 const tools: Tool[] = [
   {
-    name: "add_node",
-    description: "ネットワークダイアグラムにノードを追加します",
+    name: "set_diagram",
+    description: "ネットワークダイアグラム全体を設定します。既存のダイアグラムは完全に上書きされます。",
     inputSchema: {
       type: "object",
       properties: {
-        id: {
-          type: "string",
-          description: "ノードのID",
+        nodes: {
+          type: "array",
+          description: "ノードの配列",
+          items: {
+            type: "object",
+            properties: {
+              id: {
+                type: "string",
+                description: "ノードのID",
+              },
+              label: {
+                type: "string",
+                description: "ノードのラベル",
+              },
+              x: {
+                type: "number",
+                description: "X座標（オプション）",
+              },
+              y: {
+                type: "number",
+                description: "Y座標（オプション）",
+              },
+            },
+            required: ["id", "label"],
+          },
         },
-        label: {
-          type: "string",
-          description: "ノードのラベル",
-        },
-        x: {
-          type: "number",
-          description: "X座標（オプション）",
-        },
-        y: {
-          type: "number",
-          description: "Y座標（オプション）",
+        edges: {
+          type: "array",
+          description: "エッジの配列",
+          items: {
+            type: "object",
+            properties: {
+              from: {
+                type: "string",
+                description: "開始ノードのID",
+              },
+              to: {
+                type: "string",
+                description: "終了ノードのID",
+              },
+              label: {
+                type: "string",
+                description: "エッジのラベル（オプション）",
+              },
+            },
+            required: ["from", "to"],
+          },
         },
       },
-      required: ["id", "label"],
-    },
-  },
-  {
-    name: "add_edge",
-    description: "ネットワークダイアグラムにエッジ（接続）を追加します",
-    inputSchema: {
-      type: "object",
-      properties: {
-        from: {
-          type: "string",
-          description: "開始ノードのID",
-        },
-        to: {
-          type: "string",
-          description: "終了ノードのID",
-        },
-        label: {
-          type: "string",
-          description: "エッジのラベル（オプション）",
-        },
-      },
-      required: ["from", "to"],
-    },
-  },
-  {
-    name: "clear_diagram",
-    description: "ネットワークダイアグラムをクリアします",
-    inputSchema: {
-      type: "object",
-      properties: {},
+      required: ["nodes", "edges"],
     },
   },
 ];
@@ -105,57 +107,29 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
 
   switch (name) {
-    case "add_node": {
-      const { id, label, x = Math.random() * 800, y = Math.random() * 600 } = args as {
-        id: string;
-        label: string;
-        x?: number;
-        y?: number;
+    case "set_diagram": {
+      const { nodes, edges } = args as {
+        nodes: Array<{ id: string; label: string; x?: number; y?: number }>;
+        edges: Array<{ from: string; to: string; label?: string }>;
       };
 
-      dataStore.nodes.push({ id, label, x, y });
+      // ノードのデフォルト座標を設定
+      dataStore.nodes = nodes.map(node => ({
+        id: node.id,
+        label: node.label,
+        x: node.x ?? Math.random() * 800,
+        y: node.y ?? Math.random() * 600,
+      }));
+
+      // エッジをそのまま設定
+      dataStore.edges = edges;
       dataStore.lastUpdate = new Date().toISOString();
 
       return {
         content: [
           {
             type: "text",
-            text: `ノード "${label}" (ID: ${id}) を追加しました`,
-          },
-        ],
-      };
-    }
-
-    case "add_edge": {
-      const { from, to, label } = args as {
-        from: string;
-        to: string;
-        label?: string;
-      };
-
-      dataStore.edges.push({ from, to, label });
-      dataStore.lastUpdate = new Date().toISOString();
-
-      return {
-        content: [
-          {
-            type: "text",
-            text: `エッジ ${from} -> ${to}${label ? ` (${label})` : ""} を追加しました`,
-          },
-        ],
-      };
-    }
-
-    case "clear_diagram": {
-      dataStore.nodes = [];
-      dataStore.edges = [];
-      dataStore.lastUpdate = new Date().toISOString();
-
-      return {
-        content: [
-          {
-            type: "text",
-            text: "ダイアグラムをクリアしました",
+            text: `ダイアグラムを設定しました: ${nodes.length}個のノード、${edges.length}個のエッジ`,
           },
         ],
       };
@@ -181,38 +155,30 @@ app.get("/api/diagram", (req, res) => {
   res.json(dataStore);
 });
 
-app.post("/api/diagram/node", (req, res) => {
-  const { id, label, x = Math.random() * 800, y = Math.random() * 600 } = req.body;
+// ダイアグラム全体を設定（上書き）
+app.put("/api/diagram", (req, res) => {
+  const { nodes, edges } = req.body;
 
-  if (!id || !label) {
-    return res.status(400).json({ error: "id and label are required" });
+  if (!Array.isArray(nodes) || !Array.isArray(edges)) {
+    return res.status(400).json({ error: "nodes and edges must be arrays" });
   }
 
-  dataStore.nodes.push({ id, label, x, y });
+  // ノードのデフォルト座標を設定
+  dataStore.nodes = nodes.map((node: any) => ({
+    id: node.id,
+    label: node.label,
+    x: node.x ?? Math.random() * 800,
+    y: node.y ?? Math.random() * 600,
+  }));
+
+  dataStore.edges = edges;
   dataStore.lastUpdate = new Date().toISOString();
 
-  res.json({ success: true, node: { id, label, x, y } });
-});
-
-app.post("/api/diagram/edge", (req, res) => {
-  const { from, to, label } = req.body;
-
-  if (!from || !to) {
-    return res.status(400).json({ error: "from and to are required" });
-  }
-
-  dataStore.edges.push({ from, to, label });
-  dataStore.lastUpdate = new Date().toISOString();
-
-  res.json({ success: true, edge: { from, to, label } });
-});
-
-app.delete("/api/diagram", (req, res) => {
-  dataStore.nodes = [];
-  dataStore.edges = [];
-  dataStore.lastUpdate = new Date().toISOString();
-
-  res.json({ success: true, message: "Diagram cleared" });
+  res.json({
+    success: true,
+    nodes: dataStore.nodes.length,
+    edges: dataStore.edges.length
+  });
 });
 
 app.get("/api/health", (req, res) => {
