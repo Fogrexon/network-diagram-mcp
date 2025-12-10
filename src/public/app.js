@@ -49,6 +49,17 @@ let graphData = {
     links: []
 };
 
+// 前回のデータのハッシュ（変更検出用）
+let lastDataHash = '';
+
+// データのハッシュを計算
+function computeDataHash(data) {
+    // ノードID・ラベルとエッジの組み合わせから簡易ハッシュを生成
+    const nodeIds = data.nodes.map(n => `${n.id}:${n.label}`).sort().join(',');
+    const edgeIds = data.edges.map(e => `${e.from}-${e.to}-${e.label || ''}`).sort().join(',');
+    return `${nodeIds}|${edgeIds}`;
+}
+
 // リンク要素
 let link = g.append('g')
     .attr('class', 'links')
@@ -69,7 +80,13 @@ async function fetchDiagram() {
     try {
         const response = await fetch(`${API_BASE}/diagram`);
         const data = await response.json();
-        updateGraph(data);
+
+        // データが変更されたかチェック
+        const newHash = computeDataHash(data);
+        if (newHash !== lastDataHash) {
+            lastDataHash = newHash;
+            updateGraph(data);
+        }
     } catch (error) {
         console.error('Failed to fetch diagram:', error);
     }
