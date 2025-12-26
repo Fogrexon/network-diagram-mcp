@@ -27,11 +27,16 @@ const textMeasure = svg.append('text').attr('visibility', 'hidden');
 // グラフコンテナ（ズーム用）
 const g = svg.append('g');
 
+// 現在のズーム変換
+let currentTransform = d3.zoomIdentity;
+
 // ズーム機能
 const zoom = d3.zoom()
     .scaleExtent([0.1, 4])
     .on('zoom', (event) => {
-        g.attr('transform', event.transform);
+        currentTransform = event.transform;
+        g.attr('transform', currentTransform);
+        updateNodeDisplay();
     });
 
 svg.call(zoom);
@@ -298,8 +303,8 @@ let lastDataHash = '';
 
 // データのハッシュを計算
 function computeDataHash(data) {
-    // ノードID・ラベル・色・メモ・グループとエッジとグループの組み合わせから簡易ハッシュを生成
-    const nodeIds = data.nodes.map(n => `${n.id}:${n.label}:${n.color || ''}:${n.memo || ''}:${n.group || ''}`).sort().join(',');
+    // ノードID・ラベル・色・コード関連・グループとエッジとグループの組み合わせから簡易ハッシュを生成
+    const nodeIds = data.nodes.map(n => `${n.id}:${n.label}:${n.color || ''}:${n.solution || ''}:${n.filePath || ''}:${n.lineNumber || ''}:${n.code || ''}:${n.group || ''}`).sort().join(',');
     const edgeIds = data.edges.map(e => `${e.from}-${e.to}-${e.label || ''}`).sort().join(',');
     const groupIds = (data.groups || []).map(g => `${g.id}:${g.label}:${g.color || ''}`).sort().join(',');
     return `${nodeIds}|${edgeIds}|${groupIds}`;
@@ -465,11 +470,7 @@ function updateD3Elements() {
         .call(d3.drag()
             .on('start', dragStarted)
             .on('drag', dragged)
-            .on('end', dragEnded))
-        .on('click', (event, d) => {
-            event.stopPropagation();
-            showModal(d);
-        });
+            .on('end', dragEnded));
 
     // 各ノードに対して矩形とテキストを追加
     nodeEnter.each(function(d) {
@@ -481,8 +482,16 @@ function updateD3Elements() {
 
         // 矩形のサイズを計算（パディングを追加）
         const padding = 20;
-        const rectWidth = textWidth + padding * 2;
-        const rectHeight = 40;
+        let rectWidth = textWidth + padding * 2;
+        let rectHeight = 40;
+
+        // コードがある場合はサイズを大きくする
+        if (d.code && d.code.trim().length > 0) {
+            const lines = d.code.split('\n');
+            const maxLineLength = Math.max(...lines.map(line => line.length));
+            rectWidth = Math.max(rectWidth, maxLineLength * 7 + padding * 2);
+            rectHeight = Math.max(rectHeight, lines.length * 16 + 40);
+        }
 
         // ノードのサイズを保存（衝突検出用）
         d.width = rectWidth;
@@ -508,6 +517,46 @@ function updateD3Elements() {
             .attr('class', 'node-id')
             .attr('dy', rectHeight / 2 + 15)
             .text(d.id);
+
+        // コード表示用のコンテナ（foreignObject使用）
+        if (d.code && d.code.trim().length > 0) {
+            const codeContainer = nodeGroup.append('foreignObject')
+                .attr('class', 'code-container')
+                .attr('width', rectWidth)
+                .attr('height', rectHeight)
+                .attr('x', -rectWidth / 2)
+                .attr('y', -rectHeight / 2)
+                .style('display', 'none'); // 初期状態は非表示
+
+            const div = codeContainer.append('xhtml:div')
+                .style('width', '100%')
+                .style('height', '100%')
+                .style('padding', '10px')
+                .style('box-sizing', 'border-box')
+                .style('overflow', 'auto')
+                .style('font-family', 'monospace')
+                .style('font-size', '12px')
+                .style('color', '#fff')
+                .style('background', 'rgba(0,0,0,0.2)');
+
+            // JetBrains URLリンク
+            const url = generateJetBrainsUrl(d.solution, d.filePath, d.lineNumber);
+            if (url) {
+                div.append('xhtml:div')
+                    .style('margin-bottom', '5px')
+                    .style('font-size', '11px')
+                    .style('color', '#a0a0a0')
+                    .html(`<a href="${url}" style="color: #4fc3f7; text-decoration: none;">${d.filePath}:${d.lineNumber || 1}</a>`);
+            }
+
+            // コード表示
+            div.append('xhtml:pre')
+                .style('margin', '0')
+                .style('white-space', 'pre')
+                .style('font-size', '11px')
+                .style('line-height', '1.4')
+                .text(d.code);
+        }
     });
 
     node = nodeEnter.merge(node);
@@ -717,44 +766,31 @@ window.addEventListener('resize', () => {
     simulation.alpha(0.3).restart();
 });
 
-// モーダルの初期化
-const modal = document.getElementById('memoModal');
-const modalTitle = document.getElementById('modalTitle');
-const modalBody = document.getElementById('modalBody');
-const modalClose = document.getElementById('modalClose');
-
-// モーダルを開く関数
-function showModal(nodeData) {
-    if (!nodeData.memo) {
-        return; // メモがない場合は何もしない
-    }
-
-    modalTitle.textContent = nodeData.label;
-    modalBody.innerHTML = marked.parse(nodeData.memo);
-    modal.classList.add('active');
+// JetBrains URLスキームを生成
+function generateJetBrainsUrl(solution, filePath, lineNumber) {
+    if (!solution || !filePath) return null;
+    const line = lineNumber || 1;
+    return `jetbrains://rider/navigate/reference?project=${encodeURIComponent(solution)}&path=${encodeURIComponent(filePath)}&line=${line}`;
 }
 
-// モーダルを閉じる関数
-function closeModal() {
-    modal.classList.remove('active');
+// ノード表示の更新（ズームレベルに応じて）
+function updateNodeDisplay() {
+    const zoomThreshold = 1.5; // この倍率以上でコード表示に切り替え
+    const showCode = currentTransform.k >= zoomThreshold;
+
+    node.each(function(d) {
+        const nodeGroup = d3.select(this);
+        const hasCode = d.code && d.code.trim().length > 0;
+
+        // ラベル表示の切り替え
+        nodeGroup.selectAll('.node-label, .node-id')
+            .style('display', (showCode && hasCode) ? 'none' : null);
+
+        // コード表示の切り替え
+        nodeGroup.selectAll('.code-container')
+            .style('display', (showCode && hasCode) ? null : 'none');
+    });
 }
-
-// モーダルのクローズボタン
-modalClose.addEventListener('click', closeModal);
-
-// モーダルの背景をクリックしたときに閉じる
-modal.addEventListener('click', (event) => {
-    if (event.target === modal) {
-        closeModal();
-    }
-});
-
-// Escキーでモーダルを閉じる
-document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && modal.classList.contains('active')) {
-        closeModal();
-    }
-});
 
 // 定期的に更新
 setInterval(fetchDiagram, 2000);

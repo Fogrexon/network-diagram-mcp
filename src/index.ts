@@ -30,7 +30,7 @@ const server = new Server(
 
 // データストア（後でMCPリクエストに応じて更新される）
 const dataStore = {
-  nodes: [] as Array<{ id: string; label: string; x: number; y: number; color?: string; memo?: string; group?: string }>,
+  nodes: [] as Array<{ id: string; label: string; x: number; y: number; color?: string; solution?: string; filePath?: string; lineNumber?: number; code?: string; group?: string }>,
   edges: [] as Array<{ from: string; to: string; label?: string }>,
   groups: [] as Array<{ id: string; label: string; color?: string }>,
   lastUpdate: new Date().toISOString(),
@@ -62,9 +62,21 @@ const tools: Tool[] = [
                 type: "string",
                 description: "ノードの背景色（オプション、16進数カラーコード）。白文字なので濃い色を推奨（例: #2563eb, #dc2626, #059669, #7c3aed）",
               },
-              memo: {
+              solution: {
                 type: "string",
-                description: "ノードの補足説明やコードスニペット（オプション、Markdown形式）",
+                description: "ソリューション名（オプション）",
+              },
+              filePath: {
+                type: "string",
+                description: "プロジェクトルートからのファイルパス（オプション）",
+              },
+              lineNumber: {
+                type: "number",
+                description: "対象コードの行番号（オプション）",
+              },
+              code: {
+                type: "string",
+                description: "表示する生コード（オプション）",
               },
               group: {
                 type: "string",
@@ -144,7 +156,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   switch (name) {
     case "set_diagram": {
       const { nodes, edges, groups } = args as {
-        nodes: Array<{ id: string; label: string; x?: number; y?: number; color?: string; memo?: string; group?: string }>;
+        nodes: Array<{ id: string; label: string; x?: number; y?: number; color?: string; solution?: string; filePath?: string; lineNumber?: number; code?: string; group?: string }>;
         edges: Array<{ from: string; to: string; label?: string }>;
         groups?: Array<{ id: string; label: string; color?: string }>;
       };
@@ -156,7 +168,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         x: node.x ?? Math.random() * 800,
         y: node.y ?? Math.random() * 600,
         color: node.color,
-        memo: node.memo,
+        solution: node.solution,
+        filePath: node.filePath,
+        lineNumber: node.lineNumber,
+        code: node.code,
         group: node.group,
       }));
 
@@ -216,7 +231,10 @@ app.put("/api/diagram", (req, res) => {
     x: node.x ?? Math.random() * 800,
     y: node.y ?? Math.random() * 600,
     color: node.color,
-    memo: node.memo,
+    solution: node.solution,
+    filePath: node.filePath,
+    lineNumber: node.lineNumber,
+    code: node.code,
     group: node.group,
   }));
 

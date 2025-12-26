@@ -68,125 +68,12 @@
         .arrow {
             fill: #9ca3af;
         }
-
-        /* Modal styles */
-        .modal {
-            display: none;
-            position: fixed;
-            z-index: 1000;
-            left: 0;
-            top: 0;
-            width: 100%;
-            height: 100%;
-            overflow: auto;
-            background-color: rgba(0, 0, 0, 0.5);
-        }
-
-        .modal.active {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .modal-content {
-            background-color: #fff;
-            padding: 30px;
-            border-radius: 8px;
-            max-width: 800px;
-            max-height: 80vh;
-            overflow-y: auto;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-            position: relative;
-        }
-
-        .modal-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 20px;
-            padding-bottom: 15px;
-            border-bottom: 2px solid #e5e7eb;
-        }
-
-        .modal-title {
-            font-size: 20px;
-            font-weight: bold;
-            color: #111827;
-        }
-
-        .modal-close {
-            cursor: pointer;
-            font-size: 28px;
-            font-weight: bold;
-            color: #6b7280;
-            background: none;
-            border: none;
-            padding: 0;
-            width: 30px;
-            height: 30px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .modal-close:hover {
-            color: #111827;
-        }
-
-        .modal-body {
-            color: #374151;
-            line-height: 1.6;
-        }
-
-        .modal-body h1 { font-size: 24px; margin-top: 20px; margin-bottom: 10px; }
-        .modal-body h2 { font-size: 20px; margin-top: 18px; margin-bottom: 8px; }
-        .modal-body h3 { font-size: 18px; margin-top: 16px; margin-bottom: 6px; }
-        .modal-body p { margin-bottom: 12px; }
-        .modal-body ul, .modal-body ol { margin-left: 20px; margin-bottom: 12px; }
-        .modal-body li { margin-bottom: 4px; }
-        .modal-body code {
-            background-color: #f3f4f6;
-            padding: 2px 6px;
-            border-radius: 3px;
-            font-family: 'Courier New', monospace;
-            font-size: 14px;
-        }
-        .modal-body pre {
-            background-color: #f3f4f6;
-            padding: 12px;
-            border-radius: 6px;
-            overflow-x: auto;
-            margin-bottom: 12px;
-        }
-        .modal-body pre code {
-            background-color: transparent;
-            padding: 0;
-        }
-        .modal-body blockquote {
-            border-left: 4px solid #d1d5db;
-            padding-left: 16px;
-            margin-left: 0;
-            color: #6b7280;
-            margin-bottom: 12px;
-        }
     </style>
 </head>
 <body>
     <svg id="diagram"></svg>
 
-    <!-- Modal for node memo -->
-    <div id="memoModal" class="modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2 class="modal-title" id="modalTitle"></h2>
-                <button class="modal-close" id="modalClose">&times;</button>
-            </div>
-            <div class="modal-body" id="modalBody"></div>
-        </div>
-    </div>
-
     <script src="https://d3js.org/d3.v7.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

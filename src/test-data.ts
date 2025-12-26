@@ -45,7 +45,10 @@ interface Node {
   x?: number;
   y?: number;
   color?: string;
-  memo?: string;
+  solution?: string;
+  filePath?: string;
+  lineNumber?: number;
+  code?: string;
   group?: string;
 }
 
@@ -299,25 +302,53 @@ const simpleThreeTier: Diagram = {
       id: 'browser',
       label: 'Webブラウザ',
       color: '#64748b',
-      memo: '## Webブラウザ\n\nユーザーのインターフェース。\n\n### 要件\n- モダンブラウザ（Chrome, Firefox, Safari, Edge）\n- JavaScript有効化'
     },
     {
       id: 'frontend',
       label: 'フロントエンド (React)',
       color: '#2563eb',
-      memo: '## フロントエンド\n\nReactを使用したSPA。\n\n```jsx\nfunction App() {\n  const [data, setData] = useState([]);\n  \n  useEffect(() => {\n    fetch("/api/data")\n      .then(res => res.json())\n      .then(setData);\n  }, []);\n  \n  return <Dashboard data={data} />;\n}\n```'
+      solution: 'MyApp',
+      filePath: 'src/frontend/App.tsx',
+      lineNumber: 15,
+      code: `function App() {
+  const [data, setData] = useState([]);
+
+  useEffect(() => {
+    fetch("/api/data")
+      .then(res => res.json())
+      .then(setData);
+  }, []);
+
+  return <Dashboard data={data} />;
+}`
     },
     {
       id: 'backend',
       label: 'バックエンド (Node.js)',
       color: '#059669',
-      memo: '## バックエンド\n\nNode.js + Expressで構築。\n\n### エンドポイント\n- `GET /api/data` - データ取得\n- `POST /api/data` - データ作成\n- `PUT /api/data/:id` - データ更新\n- `DELETE /api/data/:id` - データ削除'
+      solution: 'MyApp',
+      filePath: 'src/backend/api.ts',
+      lineNumber: 42,
+      code: `app.get('/api/data', async (req, res) => {
+  const data = await db.query(
+    'SELECT * FROM users'
+  );
+  res.json(data);
+});`
     },
     {
       id: 'database',
       label: 'データベース (MySQL)',
       color: '#dc2626',
-      memo: '## MySQL データベース\n\nリレーショナルデータベース。\n\n```sql\nCREATE TABLE users (\n  id INT PRIMARY KEY AUTO_INCREMENT,\n  name VARCHAR(255) NOT NULL,\n  email VARCHAR(255) UNIQUE NOT NULL,\n  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP\n);\n```'
+      solution: 'MyApp',
+      filePath: 'db/schema.sql',
+      lineNumber: 1,
+      code: `CREATE TABLE users (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(255) NOT NULL,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);`
     },
   ],
   edges: [
